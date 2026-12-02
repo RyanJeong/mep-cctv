@@ -72,13 +72,17 @@ run_cross_build() {
 	local scalar_kernels="$3"
 	local verbose="$4"
 
-	local platform="linux/${arch}"
-	info "Cross build: platform=${platform} mode=${mode} scalar_kernels=${scalar_kernels}"
+	# The Dockerfile picks the toolchain from TARGET_ARCH (uname -m names).
+	local target_arch="${arch}"
+	if [[ "${arch}" == "arm64" ]]; then
+		target_arch="aarch64"
+	fi
+	info "Cross build: target=${target_arch} mode=${mode} scalar_kernels=${scalar_kernels}"
 
 	if ! command -v docker >/dev/null 2>&1; then
 		warn "docker not found. Run this command manually:"
 		printf '%s\n' "$(color_cyan)  docker buildx build \\$(color_reset)"
-		printf '%s\n' "$(color_cyan)    --platform ${platform} \\$(color_reset)"
+		printf '%s\n' "$(color_cyan)    --build-arg TARGET_ARCH=${target_arch} \\$(color_reset)"
 		printf '%s\n' "$(color_cyan)    --file ${REPO_ROOT}/docker/Dockerfile.crossbuild \\$(color_reset)"
 		printf '%s\n' "$(color_cyan)    --target artifact \\$(color_reset)"
 		printf '%s\n' "$(color_cyan)    --build-arg MODE=${mode} \\$(color_reset)"
@@ -93,7 +97,7 @@ run_cross_build() {
 
 	declare -a docker_cmd=(
 		docker buildx build
-		"--platform=${platform}"
+		"--build-arg=TARGET_ARCH=${target_arch}"
 		"--file=${REPO_ROOT}/docker/Dockerfile.crossbuild"
 		"--target=artifact"
 		"--build-arg=MODE=${mode}"
