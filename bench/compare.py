@@ -16,6 +16,7 @@ Usage:
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -179,6 +180,9 @@ class ModeRunner:
 
     LIB_NAMES: Tuple[str, ...] = ("libcctv.so", "libcctv.dylib")
     BENCH_SCRIPT: str = "benchmark.py"
+    # The onnx mode loads its model when the engine is created.
+    MODEL_ENV_VAR: str = "CCTV_YOLO_MODEL"
+    DEFAULT_MODEL: Path = Path("models") / "onnx" / "yolov8n.onnx"
 
     def __init__(self, spec: ModeSpec, root: Path) -> None:
         self._spec = spec
@@ -219,10 +223,18 @@ class ModeRunner:
         if lib is None:
             return None
         cmd = self._bench_command(lib, out_dir, frames, warmup)
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        result = subprocess.run(
+            cmd, capture_output=True, text=True, env=self._bench_env()
+        )
         if result.returncode != 0:
             return None
         return out_dir / f"{self._spec.label}.json"
+
+    def _bench_env(self) -> Dict[str, str]:
+        """Return the environment, defaulting the model to the export path."""
+        env = dict(os.environ)
+        env.setdefault(self.MODEL_ENV_VAR, str(self._root / self.DEFAULT_MODEL))
+        return env
 
     def _bench_command(
         self, lib: Path, out_dir: Path, frames: int, warmup: int
