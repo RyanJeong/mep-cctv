@@ -49,7 +49,7 @@ Numeric comparison against ONNX Runtime runs only for non-embedded `host` compil
 ## Re-tune for a different target
 
 ```bash
-./scripts/tune-on-pi.sh --ssh <user>@<pi-host> \
+./scripts/tune-on-pi.sh --pi <pi-host> --user <user> \
   --pi-python '$HOME/.local/cctv-tune/python/bin/python3.11'
 ```
 

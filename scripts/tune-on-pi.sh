@@ -4,7 +4,7 @@
 # scripts/tune-on-pi.sh -- autotune the model against the real Raspberry Pi
 # ============================================================================
 # Usage:
-#   ./scripts/tune-on-pi.sh --pi <host> [OPTIONS]
+#   ./scripts/tune-on-pi.sh --pi <host> [--user <name>] [OPTIONS]
 #
 # Description:
 #   Runs MetaSchedule with candidates BUILT here and MEASURED on the Pi, then
@@ -18,11 +18,11 @@
 #   This script starts a tracker locally, tells you how to point the Pi at it,
 #   waits for the Pi to register, and then tunes.
 #
-# One-time setup ON THE PI (skip entirely when using --ssh):
+# One-time setup ON THE PI (skip entirely when using --user):
 #   sudo apt install -y python3-pip
 #   pip3 install --break-system-packages apache-tvm==0.26.* numpy
 #
-# With --ssh, this script does that setup for you over SSH, starts the
+# With --user, this script does that setup for you over SSH, starts the
 # rpc_server on the Pi, and shuts it down again when tuning ends.
 #
 # When the Pi's system Python cannot load TVM:
@@ -33,7 +33,7 @@
 #   interpreter on the Pi and point --pi-python at it; nothing system-wide
 #   changes, and "rm -rf ~/.local/cctv-tune" undoes it:
 #
-#     ssh <pi> '
+#     ssh <user>@<host> '
 #       mkdir -p ~/.local/cctv-tune && cd ~/.local/cctv-tune
 #       curl -fsSL <python-build-standalone 3.11 aarch64 install_only URL> \
 #         -o py.tar.gz && tar xzf py.tar.gz && rm py.tar.gz'
@@ -41,8 +41,10 @@
 #   then pass --pi-python ~/.local/cctv-tune/python/bin/python3.11
 #
 # Options:
-#   -p, --pi <host>      Pi hostname or IP (required; used for the reminder)
-#   -s, --ssh <target>   user@host to drive the Pi over SSH (e.g. pi@192.0.2.10)
+#   -p, --pi <host>      Pi hostname or IP address (required)
+#   -u, --user <name>    SSH login on the Pi. When given, the Pi is driven
+#                        over SSH as <name>@<host>; otherwise the commands
+#                        to run on the Pi are printed instead
 #       --pi-python <p>  Interpreter to use on the Pi (default: python3).
 #                        Use when the system Python cannot load TVM --
 #                        see the note below.
@@ -110,7 +112,7 @@ cleanup() {
 }
 
 # ---------------------------------------------------------------------------
-# Driving the Pi over SSH (--ssh)
+# Driving the Pi over SSH (--user)
 # ---------------------------------------------------------------------------
 
 ssh_run() {
@@ -275,6 +277,7 @@ wait_for_device() {
 
 main() {
 	local pi_host=""
+	local pi_user=""
 	local key="rpi4"
 	local trials=3000
 	local port=9190
@@ -287,9 +290,9 @@ main() {
 			shift
 			pi_host="${1:?--pi requires a hostname}"
 			;;
-		-s | --ssh)
+		-u | --user)
 			shift
-			SSH_TARGET="${1:?--ssh requires user@host}"
+			pi_user="${1:?--user requires a login name}"
 			;;
 		--pi-python)
 			shift
@@ -325,14 +328,14 @@ main() {
 		shift
 	done
 
-	# --ssh carries the host, so accept it as the --pi value too.
-	if [ -z "${pi_host}" ] && [ -n "${SSH_TARGET}" ]; then
-		pi_host="${SSH_TARGET#*@}"
-	fi
+	# The Pi address differs on every network, so it is never guessed.
 	if [ -z "${pi_host}" ]; then
-		error "--pi is required"
+		error "--pi <host> is required (the Pi's hostname or IP address)"
 		show_help
 		exit 1
+	fi
+	if [ -n "${pi_user}" ]; then
+		SSH_TARGET="${pi_user}@${pi_host}"
 	fi
 	if [ ! -x "${VENV_PYTHON}" ]; then
 		error "conversion venv missing: ${VENV_PYTHON}"

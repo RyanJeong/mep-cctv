@@ -81,7 +81,7 @@ python3 -m venv .venv-convert
   --emit-embed src/backend_native/generated \
   --tune-db models/tuning/rpi4
 ./scripts/build-pi-artifacts.sh
-scp -r dist/pi4-onnx dist/pi4-native pi@raspberrypi.local:~/
+scp -r dist/pi4-onnx dist/pi4-native <user>@<pi-host>:~/
 ```
 
 The wrapper currently checks for native generated files even with `--mode onnx`. For an ONNX-only build without them, use `--mode onnx --placeholder`; this flag does not change ONNX inference. Direct Docker builds are documented [in the Docker build guide](docker/README.md).
@@ -94,7 +94,7 @@ cd ~/pi4-native
 ./cctv_app --port 8080 --token '<local-access-token>'
 ```
 
-Open `http://raspberrypi.local:8080/?token=<local-access-token>`. Run one mode at a time to avoid camera and port conflicts. The startup banner identifies the selected backend and capture sources.
+Open `http://<pi-host>:8080/?token=<local-access-token>`. Run one mode at a time to avoid camera and port conflicts. The startup banner identifies the selected backend and capture sources.
 
 ### Application options
 
