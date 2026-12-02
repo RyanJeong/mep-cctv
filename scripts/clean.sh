@@ -150,10 +150,13 @@ _enqueue_named_files() {
 	_assert_rooted_in_repo "${search_root}" || return 0
 	[[ -d "${search_root}" ]] || return 0
 
+	# Skip trees that are removed whole, so their contents are not listed twice.
 	local path
 	while IFS= read -r -d '' path; do
 		_enqueue "${path}" "${verbose}"
-	done < <(find "${search_root}" -type f -name "${name_pattern}" -print0 2>/dev/null)
+	done < <(find "${search_root}" \
+		\( -name ".git" -o -name ".venv" -o -name ".venv-*" -o -name "build" -o -name "build-*" \) -prune \
+		-o -type f -name "${name_pattern}" -print0 2>/dev/null)
 }
 
 # ---------------------------------------------------------------------------
@@ -169,6 +172,20 @@ _collect_build_dirs() {
 		[[ -e "${dir}" || -L "${dir}" ]] || continue
 		_enqueue "${dir}" "${verbose}"
 	done
+
+	# Ad-hoc build trees with other names (cmake -B <name>).
+	local cache
+	for cache in "${REPO_ROOT}"/*/CMakeCache.txt; do
+		[[ -f "${cache}" ]] || continue
+		dir="${cache%/CMakeCache.txt}"
+		case "${dir##*/}" in build | build-*) continue ;; esac
+		_enqueue "${dir}" "${verbose}"
+	done
+
+	# CMake links this into build/; it dangles once build/ is gone.
+	[[ -L "${REPO_ROOT}/compile_commands.json" ]] &&
+		_enqueue "${REPO_ROOT}/compile_commands.json" "${verbose}"
+	return 0
 }
 
 _collect_cmake_stragglers() {
@@ -213,15 +230,14 @@ _collect_python_caches() {
 	while IFS= read -r -d '' path; do
 		_enqueue "${path}" "${verbose}"
 	done < <(find "${REPO_ROOT}" \
-		\( -name ".venv" -o -name ".venv-*" -o -name "build" -o -name "build-*" \) -prune \
+		\( -name ".venv" -o -name ".venv-*" -o -name "build" -o -name "build-*" -o -name "__pycache__" \) -prune \
 		-o -type f -name "*.pyc" -print0 2>/dev/null)
 
-	local item
-	for item in \
-		"${REPO_ROOT}/.pytest_cache" \
-		"${REPO_ROOT}/.mypy_cache"; do
-		_enqueue "${item}" "${verbose}"
-	done
+	while IFS= read -r -d '' path; do
+		_enqueue "${path}" "${verbose}"
+	done < <(find "${REPO_ROOT}" \
+		\( -name ".venv" -o -name ".venv-*" -o -name "build" -o -name "build-*" \) -prune \
+		-o -type d \( -name ".pytest_cache" -o -name ".mypy_cache" \) -prune -print0 2>/dev/null)
 }
 
 _collect_bench_reports() {
@@ -280,7 +296,7 @@ _collect_deep() {
 		local model_file
 		while IFS= read -r -d '' model_file; do
 			_enqueue "${model_file}" "${verbose}"
-		done < <(find "${onnx_dir}" \( -name "*.onnx" -o -name "*.tflite" \) \
+		done < <(find "${onnx_dir}" \( -name "*.onnx" -o -name "*.tflite" -o -name "*.pt" \) \
 			-type f -print0 2>/dev/null)
 	fi
 
