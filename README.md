@@ -71,7 +71,7 @@ For an ONNX build, export the model first and configure with `-DCCTV_MODE=onnx`.
 Use a 64-bit Raspberry Pi OS (`uname -m` must report `aarch64`), a V4L2 USB camera, and optionally an ALSA microphone. Provide adequate power and cooling. The build host needs Docker with Buildx and a Python conversion environment. See [model setup](models/README.md) for dependency and tuning details.
 
 ```bash
-python3 -m venv .venv-convert
+python3.11 -m venv .venv-convert
 .venv-convert/bin/pip install -r models/convert/requirements.txt
 ./models/download.sh
 .venv-convert/bin/python models/convert/tvm_compile.py \
@@ -120,6 +120,7 @@ The server uses HTTP, not TLS. A query token is not sufficient protection for an
 | `synthetic` / `silent` source       | Device availability, permissions, ALSA build support                                                                                                             |
 | ALSA device errors                  | Use `arecord -l` and pass an explicit `--audio` device                                                                                                           |
 | Falling frame rate                  | Power and thermal status: `vcgencmd get_throttled`                                                                                                               |
+| Pi reboots when the app starts      | Under-voltage: check `dmesg` and `vcgencmd get_throttled`; use a 5V/3A supply and move USB peripherals to a powered hub                                          |
 | Video works but metrics stay at `-` | Check the browser console and `/status` (including `?token=...` when required) for HTTP or JSON errors; rebuild and deploy both the executable and static assets |
 | Slow native inference               | Applied schedules and tuning hardware; see [models](models/README.md)                                                                                            |
 

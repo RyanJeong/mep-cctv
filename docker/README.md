@@ -61,7 +61,7 @@ ONNX artifacts also contain `libonnxruntime.so*` and need the model copied as sh
 cat dist/pi4-native/ARCH.txt
 file dist/pi4-native/libcctv.so
 scp -r dist/pi4-native <user>@<pi-host>:~/
-ssh <user>@<pi-host> 'cd ~/pi4-native && ./cctv_app --port 8080'
+ssh <user>@<pi-host> 'cd ~/pi4-native && ./cctv_app --port 8080 --token <local-access-token>'
 ```
 
 The image checks the library's target architecture and records both binary formats. Keep the entire directory together. For device access, tokens, and troubleshooting, see the [root README](../README.md).
