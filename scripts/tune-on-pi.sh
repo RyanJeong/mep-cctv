@@ -20,7 +20,8 @@
 #
 # One-time setup ON THE PI (skip entirely when using --user):
 #   sudo apt install -y python3-pip
-#   pip3 install --break-system-packages apache-tvm==0.26.* numpy
+#   pip3 install --break-system-packages apache-tvm==0.26.* \
+#     'apache-tvm-ffi>=0.1.13.post2,<0.1.15' numpy
 #
 # With --user, this script does that setup for you over SSH, starts the
 # rpc_server on the Pi, and shuts it down again when tuning ends.
@@ -85,6 +86,9 @@ PI_PYTHON="python3"
 # rather than a warning.
 readonly PI_REQUIRED_ARCH="aarch64"
 readonly PI_TVM_VERSION="0.26.0"
+# apache-tvm 0.26.0 only sets a floor on tvm-ffi; 0.1.15 and later break its
+# MetaSchedule serialisation, so keep both ends on the last working series.
+readonly PI_TVM_FFI_SPEC="apache-tvm-ffi>=0.1.13.post2,<0.1.15"
 
 show_help() {
 	awk '
@@ -160,13 +164,13 @@ install_pi_deps() {
 	# Python refuses under PEP 668 and needs --break-system-packages.
 	if ! ssh_run "${PI_PYTHON} -c 'import tvm, tornado' 2>/dev/null"; then
 		ssh_run "${PI_PYTHON} -m pip install -q \
-			'apache-tvm[rpc]==${PI_TVM_VERSION}' numpy ||
+			'apache-tvm[rpc]==${PI_TVM_VERSION}' '${PI_TVM_FFI_SPEC}' numpy ||
 			${PI_PYTHON} -m pip install -q --break-system-packages \
-			'apache-tvm[rpc]==${PI_TVM_VERSION}' numpy" ||
+			'apache-tvm[rpc]==${PI_TVM_VERSION}' '${PI_TVM_FFI_SPEC}' numpy" ||
 			{
 				error "installing apache-tvm on the Pi failed."
 				error "Try manually: ${PI_PYTHON} -m pip install \
-'apache-tvm[rpc]==${PI_TVM_VERSION}' numpy"
+'apache-tvm[rpc]==${PI_TVM_VERSION}' '${PI_TVM_FFI_SPEC}' numpy"
 				return 1
 			}
 	fi

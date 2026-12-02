@@ -16,6 +16,9 @@ onnx>=1.14,<2.0
 # --- TVM compilation ---
 # The compiler targets the TVM 0.26 Relax API.
 apache-tvm==0.26.*
+# apache-tvm 0.26.0 requires only tvm-ffi>=0.1.13.post2, but tvm-ffi 0.1.15 and
+# later fail inside MetaSchedule's TuneContext serialisation, so tuning breaks.
+apache-tvm-ffi>=0.1.13.post2,<0.1.15
 
 # Simplify symbolic shape operations before Relax lowering.
 onnxsim>=0.4,<1.0
