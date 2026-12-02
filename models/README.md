@@ -74,7 +74,7 @@ The script requires an aarch64 board and reachable RPC tracker/server. Candidate
 
 ### Historical Pi measurement
 
-The previous project notes recorded a Pi 4 Model B (4 GB), Debian 13, a USB camera at 640x480, and a database built from 3093 measured candidates:
+The previous project notes recorded a Pi 4 Model B (4 GB), Debian 13, a USB camera at 640x480, and an earlier database built from 3093 measured candidates. The committed database was re-measured in December 2026 (3089 candidates) and has not yet been benchmarked this way:
 
 | Mode | Mean pipeline fps | Observed range |
 | --- | --- | --- |

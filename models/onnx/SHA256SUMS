@@ -23,8 +23,8 @@
 # That is harmless, because nothing downstream depends on the bytes. The
 # autotuning database in models/tuning/ keys on the lowered TIR graph, so it
 # applies to any export of this model at this input size -- verified by
-# regenerating against a fresh export and getting the same 87 parallel /
-# 158 vectorized schedules.
+# regenerating against a fresh export and getting the same 92 parallel /
+# 144 vectorized schedules.
 #
 # Re-exporting with a different version or size changes the digest:
 #     shasum -a 256 models/onnx/yolov8n.onnx
