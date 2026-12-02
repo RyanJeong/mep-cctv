@@ -50,7 +50,7 @@ ctest --test-dir build --output-on-failure
 
 Open `http://localhost:8080/`. This build tests the pipeline, **not object detection**. No model download or TVM installation is required, but build dependencies are fetched during configuration.
 
-For an ONNX build, export the model first and configure with `-DCCTV_MODE=onnx`. CMake can fetch the pinned Linux ONNX Runtime archive; to supply your own installation, set `-DONNXRUNTIME_ROOT=/path/to/onnxruntime`. Run with `--yolo models/onnx/yolov8n.onnx`.
+For an ONNX build, export the model first and configure with `-DCCTV_MODE=onnx`. CMake fetches the pinned ONNX Runtime NuGet package (Linux and macOS, x64 and arm64) from nuget.org, because the GitHub release archives are no longer available; to supply your own installation, set `-DONNXRUNTIME_ROOT=/path/to/onnxruntime`. Run with `--yolo models/onnx/yolov8n.onnx`.
 
 ### Build options
 

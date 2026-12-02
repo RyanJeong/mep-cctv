@@ -36,7 +36,7 @@ In PowerShell, put commands on one line or replace Bash line continuations with 
 | `MODEL`               | `auto`    | Native only: `auto`, `real`, `placeholder` |
 | `SCALAR_KERNELS`      | `OFF`     | Native only: `ON` for reference kernels    |
 | `BUILD_TYPE`          | `Release` | `Release`, `Debug`                         |
-| `ONNXRUNTIME_VERSION` | `1.18.1`  | ONNX Runtime archive version               |
+| `ONNXRUNTIME_VERSION` | `1.18.1`  | ONNX Runtime NuGet package version         |
 | `TVM_GIT_TAG`         | `v0.26.0` | TVM runtime source revision                |
 
 `MODEL=real` builds the static TVM runtime and requires the generated kernels and blob. `auto` does not provision that runtime; use `real` explicitly for deployable native detection.

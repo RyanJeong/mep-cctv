@@ -276,25 +276,34 @@ if(CCTV_MODE STREQUAL "native")
   endif()
 
 elseif(CCTV_MODE STREQUAL "onnx")
-  # Fetch the pinned Linux runtime unless an installation is provided.
+  # Fetch the pinned NuGet package unless an installation is provided.
+  # GitHub release archives are no longer reachable; the NuGet package holds
+  # the same Microsoft-built libraries for every supported host.
   if(NOT ONNXRUNTIME_ROOT)
     include(FetchContent)
 
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
-      set(ONNXRUNTIME_ARCH "aarch64")
-      set(ONNXRUNTIME_SHA256
-        "c1dcd8ab29e8d227d886b6ee415c08aea893956acf98f0758a42a84f27c02851")
+      set(_ort_cpu "arm64")
     else()
-      set(ONNXRUNTIME_ARCH "x64")
-      set(ONNXRUNTIME_SHA256
-        "a0994512ec1e1debc00c18bfc7a5f16249f6ebd6a6128ff2034464cc380ea211")
+      set(_ort_cpu "x64")
+    endif()
+    if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+      set(_ort_rid "osx-${_ort_cpu}")
+      set(_ort_lib "libonnxruntime.dylib")
+      set(_ort_soname "libonnxruntime.${ONNXRUNTIME_VERSION}.dylib")
+    else()
+      set(_ort_rid "linux-${_ort_cpu}")
+      set(_ort_lib "libonnxruntime.so")
+      set(_ort_soname "libonnxruntime.so.${ONNXRUNTIME_VERSION}")
     endif()
 
     set(ONNXRUNTIME_URL
-      "https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/onnxruntime-linux-${ONNXRUNTIME_ARCH}-${ONNXRUNTIME_VERSION}.tgz")
+      "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${ONNXRUNTIME_VERSION}/microsoft.ml.onnxruntime.${ONNXRUNTIME_VERSION}.nupkg")
+    # A .nupkg is a zip; the .zip name lets CMake extract it.
     FetchContent_Declare(onnxruntime
       URL "${ONNXRUNTIME_URL}"
-      URL_HASH "SHA256=${ONNXRUNTIME_SHA256}"
+      URL_HASH "SHA256=e1fdeb5359407c948569905b4eb76af50b8bdb38b2bd3f2ad6516fe4a7186d6a"
+      DOWNLOAD_NAME "onnxruntime-${ONNXRUNTIME_VERSION}.zip"
       DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     )
     FetchContent_GetProperties(onnxruntime)
@@ -306,8 +315,17 @@ elseif(CCTV_MODE STREQUAL "onnx")
       FetchContent_Populate(onnxruntime)
       cmake_policy(POP)
     endif()
-    set(ONNXRUNTIME_ROOT "${onnxruntime_SOURCE_DIR}")
-    message(STATUS "CCTV dl backend: fetched ONNX Runtime from ${ONNXRUNTIME_URL}")
+    # Stage include/ and lib/; the library must carry its SONAME/install name
+    # so the loader finds it through the build RPATH.
+    set(ONNXRUNTIME_ROOT "${CMAKE_BINARY_DIR}/onnxruntime-${ONNXRUNTIME_VERSION}")
+    file(COPY "${onnxruntime_SOURCE_DIR}/build/native/include/"
+      DESTINATION "${ONNXRUNTIME_ROOT}/include")
+    file(MAKE_DIRECTORY "${ONNXRUNTIME_ROOT}/lib")
+    file(COPY_FILE
+      "${onnxruntime_SOURCE_DIR}/runtimes/${_ort_rid}/native/${_ort_lib}"
+      "${ONNXRUNTIME_ROOT}/lib/${_ort_soname}" ONLY_IF_DIFFERENT)
+    file(CREATE_LINK "${_ort_soname}" "${ONNXRUNTIME_ROOT}/lib/${_ort_lib}" SYMBOLIC)
+    message(STATUS "CCTV dl backend: fetched ONNX Runtime (${_ort_rid}) from ${ONNXRUNTIME_URL}")
   endif()
 
   find_library(ONNXRUNTIME_LIB onnxruntime

@@ -83,16 +83,24 @@ RUN set -eux; \
 # Deliberately skipped for MODE=native so the native artifact carries no
 # ONNX Runtime dependency at all (the two backends are mutually exclusive).
 # ---------------------------------------------------------------------------
+# GitHub release archives are no longer reachable, so use the NuGet package
+# (same Microsoft build) and lay it out as include/ + lib/ with the SONAME.
 RUN set -eux; \
     if [ "${MODE}" = "onnx" ]; then \
-        if [ "${TARGET_ARCH}" = "aarch64" ]; then ort_arch="aarch64"; else ort_arch="x64"; fi; \
-        tarball="onnxruntime-linux-${ort_arch}-${ONNXRUNTIME_VERSION}.tgz"; \
-        url="https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/${tarball}"; \
+        if [ "${TARGET_ARCH}" = "aarch64" ]; then ort_rid="linux-arm64"; else ort_rid="linux-x64"; fi; \
+        url="https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${ONNXRUNTIME_VERSION}/microsoft.ml.onnxruntime.${ONNXRUNTIME_VERSION}.nupkg"; \
         echo "Downloading ONNX Runtime: ${url}"; \
-        wget -q "${url}" -O "/tmp/${tarball}"; \
-        mkdir -p /opt/onnxruntime; \
-        tar -xzf "/tmp/${tarball}" --strip-components=1 -C /opt/onnxruntime; \
-        rm "/tmp/${tarball}"; \
+        wget -q "${url}" -O /tmp/ort.nupkg; \
+        if [ "${ONNXRUNTIME_VERSION}" = "1.18.1" ]; then \
+            echo "e1fdeb5359407c948569905b4eb76af50b8bdb38b2bd3f2ad6516fe4a7186d6a  /tmp/ort.nupkg" | sha256sum -c -; \
+        fi; \
+        mkdir -p /tmp/ort /opt/onnxruntime/include /opt/onnxruntime/lib; \
+        unzip -q /tmp/ort.nupkg "build/native/include/*" "runtimes/${ort_rid}/native/*" -d /tmp/ort; \
+        cp /tmp/ort/build/native/include/* /opt/onnxruntime/include/; \
+        cp "/tmp/ort/runtimes/${ort_rid}/native/libonnxruntime.so" \
+            "/opt/onnxruntime/lib/libonnxruntime.so.${ONNXRUNTIME_VERSION}"; \
+        ln -s "libonnxruntime.so.${ONNXRUNTIME_VERSION}" /opt/onnxruntime/lib/libonnxruntime.so; \
+        rm -rf /tmp/ort /tmp/ort.nupkg; \
     else \
         echo "MODE=${MODE}: skipping ONNX Runtime (native carries no ONNX dependency)"; \
     fi
@@ -146,7 +154,7 @@ RUN set -eux; \
         echo "Native build -- unit tests will run"; \
     fi; \
     ort_flag=""; \
-    if [ "${MODE}" = "onnx" ]; then ort_flag="-DCMAKE_PREFIX_PATH=/opt/onnxruntime"; fi; \
+    if [ "${MODE}" = "onnx" ]; then ort_flag="-DONNXRUNTIME_ROOT=/opt/onnxruntime"; fi; \
     scalar_flag=""; \
     if [ "${MODE}" = "native" ]; then \
         scalar_flag="-DCCTV_SCALAR_KERNELS=${SCALAR_KERNELS}"; \
