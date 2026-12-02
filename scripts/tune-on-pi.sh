@@ -408,9 +408,7 @@ main() {
 
 	# --target arm64 pins mtriple/mcpu/num-cores to the Pi 4, so the search
 	# optimises for the machine that will actually run the model.
-	# Allow TVM/XGBoost OpenMP coexistence; see models/README.md for limitations.
-	KMP_DUPLICATE_LIB_OK=TRUE \
-		"${VENV_PYTHON}" "${REPO_ROOT}/models/convert/tvm_compile.py" \
+	"${VENV_PYTHON}" "${REPO_ROOT}/models/convert/tvm_compile.py" \
 		--onnx "${onnx}" \
 		--input-name images --input-shape 1,3,320,320 \
 		--out yolov8n_tuned \

@@ -70,7 +70,7 @@ The script requires an aarch64 board and reachable RPC tracker/server. Candidate
 - **Whole-archive and pthreads:** static TVM registration objects must survive linking, and parallel schedules require the thread runtime.
 - **Cached VM:** native inference reuses a process-wide VM. Initialization is thread-safe; concurrent inference calls into that VM are not guaranteed safe.
 - **Persist measurements, regenerate binaries:** tuning costs much more than compilation. Commit the database, not model weights or generated objects.
-- **Remote OpenMP setting:** the tuning wrapper sets `KMP_DUPLICATE_LIB_OK` for TVM/XGBoost runtime coexistence. This is a tooling workaround, not a general guarantee that mixing OpenMP runtimes is safe.
+- **Single OpenMP runtime:** `tvm_ffi` imports torch whenever it is installed, and torch's bundled OpenMP runtime clashes with the one XGBoost loads for the cost model, crashing tuning at its first model update. `tvm_compile.py` never uses torch, so it keeps torch out of the process.
 
 ### Historical Pi measurement
 

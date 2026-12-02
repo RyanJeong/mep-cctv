@@ -12,8 +12,15 @@ Usage:
 
 import argparse
 import logging
+import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
+
+# tvm_ffi imports torch whenever it is installed (it is, for the export), and
+# torch's bundled libomp then clashes with the one xgboost loads for the
+# MetaSchedule cost model: tuning segfaults at its first model update. Nothing
+# here uses torch, so mark it unavailable before any lazy "import tvm".
+sys.modules.setdefault("torch", None)  # type: ignore[arg-type]
 
 logger = logging.getLogger(__name__)
 
