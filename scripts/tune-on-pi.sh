@@ -89,6 +89,10 @@ readonly PI_TVM_VERSION="0.26.0"
 # apache-tvm 0.26.0 only sets a floor on tvm-ffi; 0.1.15 and later break its
 # MetaSchedule serialisation, so keep both ends on the last working series.
 readonly PI_TVM_FFI_SPEC="apache-tvm-ffi>=0.1.13.post2,<0.1.15"
+# rpc_server hands its socket and tracker link to a popen_worker child, so
+# stopping only the parent leaves a live server that re-registers with the
+# next tracker; match both.
+readonly PI_RPC_PATTERN='tvm[.]exec[.](rpc_server|popen_worker)'
 
 show_help() {
 	awk '
@@ -107,10 +111,13 @@ show_help() {
 cleanup() {
 	if [ "${PI_RPC_STARTED}" -eq 1 ]; then
 		info "stopping rpc_server on the Pi"
-		ssh_run "pkill -f 'tvm[.]exec[.]rpc_server'; true" >/dev/null 2>&1 || true
+		ssh_run "pkill -f '${PI_RPC_PATTERN}'; true" >/dev/null 2>&1 || true
 	fi
 	if [ -n "${TRACKER_PID}" ] && kill -0 "${TRACKER_PID}" 2>/dev/null; then
 		info "stopping RPC tracker (pid ${TRACKER_PID})"
+		# Its popen_worker child holds the port; orphaned, it would keep
+		# listening and split the next run's registrations.
+		pkill -P "${TRACKER_PID}" 2>/dev/null || true
 		kill "${TRACKER_PID}" 2>/dev/null || true
 	fi
 }
@@ -154,6 +161,26 @@ preflight_pi() {
 	return 0
 }
 
+# The measurement runner connects from the venv's Python to the Pi. SSH has just
+# reached port 22, so if Python cannot, this machine is blocking it -- on macOS
+# the Local Network privacy setting does so silently, and tuning then hangs
+# with every candidate stuck waiting for the Pi instead of failing.
+check_host_lan_access() {
+	local host="$1"
+	if "${VENV_PYTHON}" - "${host}" <<-'PY' 2>/dev/null; then
+		import socket
+		import sys
+		socket.create_connection((sys.argv[1], 22), timeout=5).close()
+	PY
+		return 0
+	fi
+	error "ssh reaches ${host}, but ${VENV_PYTHON} cannot."
+	error "On macOS, allow your terminal app under System Settings >"
+	error "Privacy & Security > Local Network, and run this script from that"
+	error "terminal directly rather than from a detached tmux or screen session."
+	return 1
+}
+
 install_pi_deps() {
 	info "installing apache-tvm==${PI_TVM_VERSION} on the Pi (once; a few minutes)"
 	# The [rpc] extra is not optional here: tvm.exec.rpc_server imports tornado,
@@ -195,7 +222,7 @@ start_pi_rpc_server() {
 	local port="$2"
 	local key="$3"
 	info "starting rpc_server on the Pi"
-	ssh_run "pkill -f 'tvm[.]exec[.]rpc_server'; true" >/dev/null 2>&1 || true
+	ssh_run "pkill -f '${PI_RPC_PATTERN}'; true" >/dev/null 2>&1 || true
 	# setsid + nohup so the server survives this SSH session closing.
 	ssh_run "setsid nohup ${PI_PYTHON} -m tvm.exec.rpc_server \
 		--tracker=${addr}:${port} --key=${key} --port=9090 \
@@ -355,6 +382,7 @@ main() {
 	# seconds instead of after the tracker and an install are already running.
 	if [ -n "${SSH_TARGET}" ]; then
 		preflight_pi || exit 1
+		check_host_lan_access "${pi_host}" || exit 1
 	fi
 
 	trap cleanup EXIT
