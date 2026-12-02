@@ -123,6 +123,9 @@ class MetaScheduleTuner:
     # measurement room to finish before the runner calls it a timeout.
     RPC_TIMEOUT_SEC: float = 120.0
     RPC_SESSION_TIMEOUT_SEC: float = 300.0
+    # A cortex-a72 candidate takes about 48 s to build while all builder
+    # workers share the host, so TVM's 30 s default drops nearly every one.
+    BUILD_TIMEOUT_SEC: float = 120.0
 
     def tune(
         self,
@@ -167,6 +170,7 @@ class MetaScheduleTuner:
             work_dir=work_dir,
             max_trials_global=max_trials,
             max_trials_per_task=self.TRIALS_PER_TASK,
+            builder=ms.builder.LocalBuilder(timeout_sec=self.BUILD_TIMEOUT_SEC),
             runner=runner,
             strategy="evolutionary",
         )
