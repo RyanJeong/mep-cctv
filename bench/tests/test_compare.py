@@ -8,8 +8,10 @@ deterministic and fast on any machine.
 """
 
 import json
+import os
 import sys
 from pathlib import Path
+from typing import Dict
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -302,6 +304,26 @@ class TestModeRunner:
         assert command[command.index("--frames") + 1] == "7"
         assert command[command.index("--warmup") + 1] == "2"
         assert report == (tmp_path / "native.json" if returncode == 0 else None)
+
+    def _benchmark_env(self, tmp_path: Path) -> Dict[str, str]:
+        spec = ModeSpec("onnx")
+        spec.build_dir(tmp_path).mkdir()
+        (spec.build_dir(tmp_path) / "libcctv.so").write_bytes(b"library")
+        with patch("compare.subprocess.run") as run:
+            run.return_value = MagicMock(returncode=0)
+            ModeRunner(spec, tmp_path).benchmark(tmp_path, 7, 2)
+        return run.call_args.kwargs["env"]
+
+    def test_benchmark_points_onnx_at_the_exported_model(self, tmp_path: Path) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            env = self._benchmark_env(tmp_path)
+        expected = tmp_path / "models" / "onnx" / "yolov8n.onnx"
+        assert env["CCTV_YOLO_MODEL"] == str(expected)
+
+    def test_benchmark_keeps_a_user_supplied_model(self, tmp_path: Path) -> None:
+        with patch.dict(os.environ, {"CCTV_YOLO_MODEL": "/m.onnx"}, clear=True):
+            env = self._benchmark_env(tmp_path)
+        assert env["CCTV_YOLO_MODEL"] == "/m.onnx"
 
     def test_benchmark_without_library_does_not_run(self, tmp_path: Path) -> None:
         with patch("compare.subprocess.run") as run:

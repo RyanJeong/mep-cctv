@@ -50,7 +50,7 @@ ctest --test-dir build --output-on-failure
 
 Open `http://localhost:8080/`. This build tests the pipeline, **not object detection**. No model download or TVM installation is required, but build dependencies are fetched during configuration.
 
-For an ONNX build, export the model first and configure with `-DCCTV_MODE=onnx`. CMake can fetch the pinned Linux ONNX Runtime archive; to supply your own installation, set `-DONNXRUNTIME_ROOT=/path/to/onnxruntime`. Run with `--yolo models/onnx/yolov8n.onnx`.
+For an ONNX build, export the model first and configure with `-DCCTV_MODE=onnx`. CMake fetches the pinned ONNX Runtime NuGet package (Linux and macOS, x64 and arm64) from nuget.org, because the GitHub release archives are no longer available; to supply your own installation, set `-DONNXRUNTIME_ROOT=/path/to/onnxruntime`. Run with `--yolo models/onnx/yolov8n.onnx`.
 
 ### Build options
 
@@ -71,7 +71,7 @@ For an ONNX build, export the model first and configure with `-DCCTV_MODE=onnx`.
 Use a 64-bit Raspberry Pi OS (`uname -m` must report `aarch64`), a V4L2 USB camera, and optionally an ALSA microphone. Provide adequate power and cooling. The build host needs Docker with Buildx and a Python conversion environment. See [model setup](models/README.md) for dependency and tuning details.
 
 ```bash
-python3 -m venv .venv-convert
+python3.11 -m venv .venv-convert
 .venv-convert/bin/pip install -r models/convert/requirements.txt
 ./models/download.sh
 .venv-convert/bin/python models/convert/tvm_compile.py \
@@ -81,7 +81,7 @@ python3 -m venv .venv-convert
   --emit-embed src/backend_native/generated \
   --tune-db models/tuning/rpi4
 ./scripts/build-pi-artifacts.sh
-scp -r dist/pi4-onnx dist/pi4-native pi@raspberrypi.local:~/
+scp -r dist/pi4-onnx dist/pi4-native <user>@<pi-host>:~/
 ```
 
 The wrapper currently checks for native generated files even with `--mode onnx`. For an ONNX-only build without them, use `--mode onnx --placeholder`; this flag does not change ONNX inference. Direct Docker builds are documented [in the Docker build guide](docker/README.md).
@@ -94,7 +94,7 @@ cd ~/pi4-native
 ./cctv_app --port 8080 --token '<local-access-token>'
 ```
 
-Open `http://raspberrypi.local:8080/?token=<local-access-token>`. Run one mode at a time to avoid camera and port conflicts. The startup banner identifies the selected backend and capture sources.
+Open `http://<pi-host>:8080/?token=<local-access-token>`. Run one mode at a time to avoid camera and port conflicts. The startup banner identifies the selected backend and capture sources.
 
 ### Application options
 
@@ -120,6 +120,7 @@ The server uses HTTP, not TLS. A query token is not sufficient protection for an
 | `synthetic` / `silent` source       | Device availability, permissions, ALSA build support                                                                                                             |
 | ALSA device errors                  | Use `arecord -l` and pass an explicit `--audio` device                                                                                                           |
 | Falling frame rate                  | Power and thermal status: `vcgencmd get_throttled`                                                                                                               |
+| Pi reboots when the app starts      | Under-voltage: check `dmesg` and `vcgencmd get_throttled`; use a 5V/3A supply and move USB peripherals to a powered hub                                          |
 | Video works but metrics stay at `-` | Check the browser console and `/status` (including `?token=...` when required) for HTTP or JSON errors; rebuild and deploy both the executable and static assets |
 | Slow native inference               | Applied schedules and tuning hardware; see [models](models/README.md)                                                                                            |
 

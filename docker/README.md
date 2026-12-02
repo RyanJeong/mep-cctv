@@ -36,7 +36,7 @@ In PowerShell, put commands on one line or replace Bash line continuations with 
 | `MODEL`               | `auto`    | Native only: `auto`, `real`, `placeholder` |
 | `SCALAR_KERNELS`      | `OFF`     | Native only: `ON` for reference kernels    |
 | `BUILD_TYPE`          | `Release` | `Release`, `Debug`                         |
-| `ONNXRUNTIME_VERSION` | `1.18.1`  | ONNX Runtime archive version               |
+| `ONNXRUNTIME_VERSION` | `1.18.1`  | ONNX Runtime NuGet package version         |
 | `TVM_GIT_TAG`         | `v0.26.0` | TVM runtime source revision                |
 
 `MODEL=real` builds the static TVM runtime and requires the generated kernels and blob. `auto` does not provision that runtime; use `real` explicitly for deployable native detection.
@@ -60,8 +60,8 @@ ONNX artifacts also contain `libonnxruntime.so*` and need the model copied as sh
 ```bash
 cat dist/pi4-native/ARCH.txt
 file dist/pi4-native/libcctv.so
-scp -r dist/pi4-native pi@raspberrypi.local:~/
-ssh pi@raspberrypi.local 'cd ~/pi4-native && ./cctv_app --port 8080'
+scp -r dist/pi4-native <user>@<pi-host>:~/
+ssh <user>@<pi-host> 'cd ~/pi4-native && ./cctv_app --port 8080 --token <local-access-token>'
 ```
 
 The image checks the library's target architecture and records both binary formats. Keep the entire directory together. For device access, tokens, and troubleshooting, see the [root README](../README.md).

@@ -4,7 +4,7 @@
 # scripts/tune-on-pi.sh -- autotune the model against the real Raspberry Pi
 # ============================================================================
 # Usage:
-#   ./scripts/tune-on-pi.sh --pi <host> [OPTIONS]
+#   ./scripts/tune-on-pi.sh --pi <host> [--user <name>] [OPTIONS]
 #
 # Description:
 #   Runs MetaSchedule with candidates BUILT here and MEASURED on the Pi, then
@@ -18,11 +18,12 @@
 #   This script starts a tracker locally, tells you how to point the Pi at it,
 #   waits for the Pi to register, and then tunes.
 #
-# One-time setup ON THE PI (skip entirely when using --ssh):
+# One-time setup ON THE PI (skip entirely when using --user):
 #   sudo apt install -y python3-pip
-#   pip3 install --break-system-packages apache-tvm==0.26.* numpy
+#   pip3 install --break-system-packages apache-tvm==0.26.* \
+#     'apache-tvm-ffi>=0.1.13.post2,<0.1.15' numpy
 #
-# With --ssh, this script does that setup for you over SSH, starts the
+# With --user, this script does that setup for you over SSH, starts the
 # rpc_server on the Pi, and shuts it down again when tuning ends.
 #
 # When the Pi's system Python cannot load TVM:
@@ -33,7 +34,7 @@
 #   interpreter on the Pi and point --pi-python at it; nothing system-wide
 #   changes, and "rm -rf ~/.local/cctv-tune" undoes it:
 #
-#     ssh <pi> '
+#     ssh <user>@<host> '
 #       mkdir -p ~/.local/cctv-tune && cd ~/.local/cctv-tune
 #       curl -fsSL <python-build-standalone 3.11 aarch64 install_only URL> \
 #         -o py.tar.gz && tar xzf py.tar.gz && rm py.tar.gz'
@@ -41,8 +42,10 @@
 #   then pass --pi-python ~/.local/cctv-tune/python/bin/python3.11
 #
 # Options:
-#   -p, --pi <host>      Pi hostname or IP (required; used for the reminder)
-#   -s, --ssh <target>   user@host to drive the Pi over SSH (e.g. pi@192.0.2.10)
+#   -p, --pi <host>      Pi hostname or IP address (required)
+#   -u, --user <name>    SSH login on the Pi. When given, the Pi is driven
+#                        over SSH as <name>@<host>; otherwise the commands
+#                        to run on the Pi are printed instead
 #       --pi-python <p>  Interpreter to use on the Pi (default: python3).
 #                        Use when the system Python cannot load TVM --
 #                        see the note below.
@@ -83,6 +86,13 @@ PI_PYTHON="python3"
 # rather than a warning.
 readonly PI_REQUIRED_ARCH="aarch64"
 readonly PI_TVM_VERSION="0.26.0"
+# apache-tvm 0.26.0 only sets a floor on tvm-ffi; 0.1.15 and later break its
+# MetaSchedule serialisation, so keep both ends on the last working series.
+readonly PI_TVM_FFI_SPEC="apache-tvm-ffi>=0.1.13.post2,<0.1.15"
+# rpc_server hands its socket and tracker link to a popen_worker child, so
+# stopping only the parent leaves a live server that re-registers with the
+# next tracker; match both.
+readonly PI_RPC_PATTERN='tvm[.]exec[.](rpc_server|popen_worker)'
 
 show_help() {
 	awk '
@@ -101,16 +111,19 @@ show_help() {
 cleanup() {
 	if [ "${PI_RPC_STARTED}" -eq 1 ]; then
 		info "stopping rpc_server on the Pi"
-		ssh_run "pkill -f 'tvm[.]exec[.]rpc_server'; true" >/dev/null 2>&1 || true
+		ssh_run "pkill -f '${PI_RPC_PATTERN}'; true" >/dev/null 2>&1 || true
 	fi
 	if [ -n "${TRACKER_PID}" ] && kill -0 "${TRACKER_PID}" 2>/dev/null; then
 		info "stopping RPC tracker (pid ${TRACKER_PID})"
+		# Its popen_worker child holds the port; orphaned, it would keep
+		# listening and split the next run's registrations.
+		pkill -P "${TRACKER_PID}" 2>/dev/null || true
 		kill "${TRACKER_PID}" 2>/dev/null || true
 	fi
 }
 
 # ---------------------------------------------------------------------------
-# Driving the Pi over SSH (--ssh)
+# Driving the Pi over SSH (--user)
 # ---------------------------------------------------------------------------
 
 ssh_run() {
@@ -148,6 +161,26 @@ preflight_pi() {
 	return 0
 }
 
+# The measurement runner connects from the venv's Python to the Pi. SSH has just
+# reached port 22, so if Python cannot, this machine is blocking it -- on macOS
+# the Local Network privacy setting does so silently, and tuning then hangs
+# with every candidate stuck waiting for the Pi instead of failing.
+check_host_lan_access() {
+	local host="$1"
+	if "${VENV_PYTHON}" - "${host}" <<-'PY' 2>/dev/null; then
+		import socket
+		import sys
+		socket.create_connection((sys.argv[1], 22), timeout=5).close()
+	PY
+		return 0
+	fi
+	error "ssh reaches ${host}, but ${VENV_PYTHON} cannot."
+	error "On macOS, allow your terminal app under System Settings >"
+	error "Privacy & Security > Local Network, and run this script from that"
+	error "terminal directly rather than from a detached tmux or screen session."
+	return 1
+}
+
 install_pi_deps() {
 	info "installing apache-tvm==${PI_TVM_VERSION} on the Pi (once; a few minutes)"
 	# The [rpc] extra is not optional here: tvm.exec.rpc_server imports tornado,
@@ -158,13 +191,13 @@ install_pi_deps() {
 	# Python refuses under PEP 668 and needs --break-system-packages.
 	if ! ssh_run "${PI_PYTHON} -c 'import tvm, tornado' 2>/dev/null"; then
 		ssh_run "${PI_PYTHON} -m pip install -q \
-			'apache-tvm[rpc]==${PI_TVM_VERSION}' numpy ||
+			'apache-tvm[rpc]==${PI_TVM_VERSION}' '${PI_TVM_FFI_SPEC}' numpy ||
 			${PI_PYTHON} -m pip install -q --break-system-packages \
-			'apache-tvm[rpc]==${PI_TVM_VERSION}' numpy" ||
+			'apache-tvm[rpc]==${PI_TVM_VERSION}' '${PI_TVM_FFI_SPEC}' numpy" ||
 			{
 				error "installing apache-tvm on the Pi failed."
 				error "Try manually: ${PI_PYTHON} -m pip install \
-'apache-tvm[rpc]==${PI_TVM_VERSION}' numpy"
+'apache-tvm[rpc]==${PI_TVM_VERSION}' '${PI_TVM_FFI_SPEC}' numpy"
 				return 1
 			}
 	fi
@@ -189,7 +222,7 @@ start_pi_rpc_server() {
 	local port="$2"
 	local key="$3"
 	info "starting rpc_server on the Pi"
-	ssh_run "pkill -f 'tvm[.]exec[.]rpc_server'; true" >/dev/null 2>&1 || true
+	ssh_run "pkill -f '${PI_RPC_PATTERN}'; true" >/dev/null 2>&1 || true
 	# setsid + nohup so the server survives this SSH session closing.
 	ssh_run "setsid nohup ${PI_PYTHON} -m tvm.exec.rpc_server \
 		--tracker=${addr}:${port} --key=${key} --port=9090 \
@@ -275,6 +308,7 @@ wait_for_device() {
 
 main() {
 	local pi_host=""
+	local pi_user=""
 	local key="rpi4"
 	local trials=3000
 	local port=9190
@@ -287,9 +321,9 @@ main() {
 			shift
 			pi_host="${1:?--pi requires a hostname}"
 			;;
-		-s | --ssh)
+		-u | --user)
 			shift
-			SSH_TARGET="${1:?--ssh requires user@host}"
+			pi_user="${1:?--user requires a login name}"
 			;;
 		--pi-python)
 			shift
@@ -325,14 +359,14 @@ main() {
 		shift
 	done
 
-	# --ssh carries the host, so accept it as the --pi value too.
-	if [ -z "${pi_host}" ] && [ -n "${SSH_TARGET}" ]; then
-		pi_host="${SSH_TARGET#*@}"
-	fi
+	# The Pi address differs on every network, so it is never guessed.
 	if [ -z "${pi_host}" ]; then
-		error "--pi is required"
+		error "--pi <host> is required (the Pi's hostname or IP address)"
 		show_help
 		exit 1
+	fi
+	if [ -n "${pi_user}" ]; then
+		SSH_TARGET="${pi_user}@${pi_host}"
 	fi
 	if [ ! -x "${VENV_PYTHON}" ]; then
 		error "conversion venv missing: ${VENV_PYTHON}"
@@ -348,6 +382,7 @@ main() {
 	# seconds instead of after the tracker and an install are already running.
 	if [ -n "${SSH_TARGET}" ]; then
 		preflight_pi || exit 1
+		check_host_lan_access "${pi_host}" || exit 1
 	fi
 
 	trap cleanup EXIT
@@ -373,9 +408,7 @@ main() {
 
 	# --target arm64 pins mtriple/mcpu/num-cores to the Pi 4, so the search
 	# optimises for the machine that will actually run the model.
-	# Allow TVM/XGBoost OpenMP coexistence; see models/README.md for limitations.
-	KMP_DUPLICATE_LIB_OK=TRUE \
-		"${VENV_PYTHON}" "${REPO_ROOT}/models/convert/tvm_compile.py" \
+	"${VENV_PYTHON}" "${REPO_ROOT}/models/convert/tvm_compile.py" \
 		--onnx "${onnx}" \
 		--input-name images --input-shape 1,3,320,320 \
 		--out yolov8n_tuned \

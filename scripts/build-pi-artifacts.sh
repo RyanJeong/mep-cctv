@@ -178,7 +178,7 @@ main() {
 			error "    .venv-convert/bin/pip install -r models/convert/requirements.txt"
 			error "  ./models/download.sh"
 			error "Re-tuning from scratch (hours) is only for different hardware:"
-			error "  ./scripts/tune-on-pi.sh --ssh <user>@<pi>"
+			error "  ./scripts/tune-on-pi.sh --pi <pi-host> --user <user>"
 			error "Or pass --placeholder to build without a real model."
 			exit 1
 		fi
@@ -210,8 +210,8 @@ main() {
 	done
 	printf '\n'
 	info "Copy them to the Pi with:"
-	printf '  scp -r %s/pi4-* pi@raspberrypi.local:~/\n' "${out_dir}"
-	info "Then see the \"Run on a Raspberry Pi 4\" section of README.md"
+	printf '  scp -r %s/pi4-* <user>@<pi-host>:~/\n' "${out_dir}"
+	info "Then see the \"Build and deploy to Raspberry Pi 4\" section of README.md"
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then

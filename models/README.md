@@ -18,7 +18,7 @@ These offline tools produce `yolov8n.onnx` for ONNX Runtime and embedded YOLOv8n
 Use a dedicated Python environment. The dependencies include PyTorch and TVM and require several GB of disk space. Dependency wheel availability depends on the host OS, architecture, and Python version; do not assume every host has a compatible TVM wheel. The compiler targets the TVM 0.26 Relax API.
 
 ```bash
-python3 -m venv .venv-convert
+python3.11 -m venv .venv-convert
 .venv-convert/bin/pip install -r models/convert/requirements.txt
 ./models/download.sh
 ```
@@ -42,18 +42,20 @@ Apply the committed Pi 4 tuning database rather than repeating measurements:
 
 This writes `yolov8n_tuned_kernels.o` and `yolov8n_tuned_blob.cc`. Pass `--input-shape 1,3,320,320` explicitly: the compiler's legacy default is `1,3,640,640`, which does not match this library. The object is target-specific: do not link an aarch64 object into a host build for another architecture. CMake also needs a TVM runtime; the [Docker build](../docker/README.md) builds and links it statically for `MODE=native MODEL=real`.
 
-Inspect `applied tuned schedules: ... parallel, ... vectorized loops`. A low count warrants checking graph/database compatibility; completing a compile does not prove that useful schedules were applied.
+Inspect `applied tuned schedules: ... parallel, ... vectorized loops`; the committed database gives 92 parallel and 144 vectorized. A low count warrants checking graph/database compatibility; completing a compile does not prove that useful schedules were applied.
 
 Numeric comparison against ONNX Runtime runs only for non-embedded `host` compilation unless disabled. Cross-target and embedded exports skip this check; validate detections on the target before using an artifact.
 
 ## Re-tune for a different target
 
 ```bash
-./scripts/tune-on-pi.sh --ssh <user>@<pi-host> \
+./scripts/tune-on-pi.sh --pi <pi-host> --user <user> \
   --pi-python '$HOME/.local/cctv-tune/python/bin/python3.11'
 ```
 
-The script requires an aarch64 board and reachable RPC tracker/server. Candidates are built on the workstation and timed on the Pi. Allow hours for measurement. Review the resulting `database_*.json` before replacing the committed database. Changing hardware, graph, or input size may require new schedules.
+The script requires an aarch64 board on the same network; with `--user`, it sets up and drives the Pi over SSH. Candidates are built on the workstation and timed on the Pi; allow an hour or more for the default 3000 trials. Use `--pi-python` when the Pi's system Python cannot load TVM (see `--help`). On macOS, run it from a terminal app allowed under Privacy & Security > Local Network; the script stops early when the host cannot reach the Pi.
+
+Results go to `build-tvm/tune-rpi4/`, and the tuned sources are regenerated in `src/backend_native/generated/`. To replace the committed database, review the results and copy both `database_*.json` files to [tuning/rpi4/](tuning/rpi4/) together; the records refer to workloads by hash. Changing hardware, graph, or input size may require new schedules.
 
 ## Test fixture
 
@@ -70,15 +72,17 @@ The script requires an aarch64 board and reachable RPC tracker/server. Candidate
 - **Whole-archive and pthreads:** static TVM registration objects must survive linking, and parallel schedules require the thread runtime.
 - **Cached VM:** native inference reuses a process-wide VM. Initialization is thread-safe; concurrent inference calls into that VM are not guaranteed safe.
 - **Persist measurements, regenerate binaries:** tuning costs much more than compilation. Commit the database, not model weights or generated objects.
-- **Remote OpenMP setting:** the tuning wrapper sets `KMP_DUPLICATE_LIB_OK` for TVM/XGBoost runtime coexistence. This is a tooling workaround, not a general guarantee that mixing OpenMP runtimes is safe.
+- **Single OpenMP runtime:** `tvm_ffi` imports torch whenever it is installed, and torch's bundled OpenMP runtime clashes with the one XGBoost loads for the cost model, crashing tuning at its first model update. `tvm_compile.py` never uses torch, so it keeps torch out of the process.
+- **Pinned tvm-ffi:** `apache-tvm-ffi` 0.1.15 and later break MetaSchedule tuning with TVM 0.26, so the requirements and `tune-on-pi.sh` stay below it.
+- **Build timeout:** each tuning candidate gets 120 s to build. A cortex-a72 candidate takes about 48 s while all builder workers share the host, so TVM's 30 s default fails most of them.
 
 ### Historical Pi measurement
 
-The previous project notes recorded a Pi 4 Model B (4 GB), Debian 13, a USB camera at 640x480, and a database built from 3093 measured candidates:
+Measured in August 2026 on a Pi 4 Model B (4 GB), Debian 13, and a USB camera at 640x480, with the previous database (3093 candidates). The committed database (re-measured in December 2026, 3089 candidates) has not been benchmarked this way yet.
 
 | Mode | Mean pipeline fps | Observed range |
 | --- | --- | --- |
 | `onnx` | 6.13 | 5.96-6.29 |
 | `native` | 5.97 | 5.76-6.11 |
 
-These are retained historical notes, not results reproduced by CI or this documentation update. They summarize ten `/status` samples across two runs per mode and include capture, inference, annotation, and JPEG encoding. Raw samples are not committed. Thermal throttling and starting temperature limit comparison; do not treat these values as a performance guarantee.
+Each row summarizes ten `/status` samples across two runs and covers capture, inference, annotation, and JPEG encoding. Raw samples are not committed, and CI does not reproduce them. Starting temperature and throttling affect the results; treat them as a reference, not a guarantee.
